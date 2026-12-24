@@ -250,6 +250,40 @@ def test_step_limit(api, ollama, settings):
     assert api.post("/chat", json={"message": "반복"}).status_code == 502
 
 
+def test_reset_starts_a_new_conversation_and_keeps_entries(api, ollama, events):
+    assert api.post("/chat/reset").status_code == 204  # Nothing to reset yet
+    ollama.answers = [call("add_event", title="치과", date="2026-03-05"), say("저장했어요."), say("하나"), say("둘")]
+    first = api.post("/chat", json={"message": "치과"}).json()
+    api.patch(f"/events/{first['changes'][0]['entity_id']}", json={"time": "17:00"})
+    for _ in range(2):
+        assert api.post("/chat/reset").status_code == 204
+    assert api.get("/chat").json() == []
+    assert api.get("/chat", params={"before": first["id"] + 1}).json() == []
+    assert events()[0]["time"] == "17:00"
+
+    second = api.post("/chat", json={"message": "첫째"}).json()
+    messages = ollama.requests[-1]["messages"]
+    assert [m["role"] for m in messages] == ["system", "user"]
+    assert "Note from the app" not in messages[-1]["content"]
+    assert api.get("/chat").json() == [second]
+
+    api.post("/chat", json={"message": "둘째"})
+    assert [m["role"] for m in ollama.requests[-1]["messages"]] == ["system", "user", "assistant", "user"]
+
+
+def test_reset_while_a_reply_is_being_written(settings, api, ollama):
+    def reset_then_answer(request: httpx.Request) -> httpx.Response:
+        if json.loads(request.content)["messages"]:
+            api.post("/chat/reset")
+            ollama.answers = [say("답")]
+        return ollama(request)
+
+    client = httpx.Client(base_url="http://ollama", transport=httpx.MockTransport(reset_then_answer))
+    with TestClient(create_app(settings, client)) as busy_api:
+        assert busy_api.post("/chat", json={"message": "m"}).json()["reply"] == "답"
+    assert api.get("/chat").json() == []
+
+
 def test_chat_paging(api, ollama):
     ollama.answers = [say(str(i)) for i in range(3)]
     ids = [api.post("/chat", json={"message": "m"}).json()["id"] for _ in range(3)]

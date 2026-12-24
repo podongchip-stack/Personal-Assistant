@@ -123,4 +123,8 @@ def create_app(settings: Settings, client: httpx.Client | None = None) -> FastAP
     def send_chat(data: ChatIn) -> dict[str, Any]:
         return agent.reply(data.message)
 
+    @app.post("/chat/reset", status_code=204)
+    def reset_chat() -> None:
+        store.reset_chat()
+
     return app

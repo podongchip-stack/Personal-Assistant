@@ -132,6 +132,11 @@ struct APIClient {
         return try decode(data)
     }
 
+    /// Starts a new conversation. Saved entries stay.
+    func resetChat() async throws {
+        try await perform("POST", "chat/reset")
+    }
+
     func undo(_ change: Change) async throws {
         try await perform("POST", "changes/\(change.id)/undo")
     }

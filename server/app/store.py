@@ -48,6 +48,11 @@ CREATE TABLE IF NOT EXISTS chat_turns (
     created_at TEXT NOT NULL
 );
 
+-- Each row starts a new conversation after that turn. Older turns are kept but no longer shown or sent.
+CREATE TABLE IF NOT EXISTS chat_resets (
+    last_turn_id INTEGER PRIMARY KEY REFERENCES chat_turns (id)
+);
+
 CREATE TABLE IF NOT EXISTS changes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     turn_id INTEGER REFERENCES chat_turns (id),
@@ -66,6 +71,9 @@ CREATE INDEX IF NOT EXISTS changes_turn ON changes (turn_id);
 TABLES = {"event": "events", "health_log": "health_logs"}
 MODELS = {"event": EventIn, "health_log": HealthLogIn}
 
+# The last turn before the current conversation, or 0
+LAST_RESET = "(SELECT COALESCE(MAX(last_turn_id), 0) FROM chat_resets)"
+
 # Only the newest active change of an entity can be undone, so undo never overwrites later edits.
 SELECT_CHANGES = """
 SELECT c.*, c.undone_at IS NULL AND NOT EXISTS (
@@ -75,6 +83,8 @@ SELECT c.*, c.undone_at IS NULL AND NOT EXISTS (
 ) AS can_undo
 FROM changes c
 """
+
+SELECT_TURNS = "SELECT id, message, reply, error, created_at FROM chat_turns"
 
 
 class NotFound(Exception):
@@ -273,10 +283,19 @@ class Store:
         with self._transaction() as conn:
             conn.execute("UPDATE chat_turns SET error = ? WHERE id = ?", (error, turn_id))
 
+    def reset_chat(self) -> None:
+        """Start a new conversation. Saved entries and their changes stay as they are."""
+        with self._transaction() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO chat_resets (last_turn_id) SELECT id FROM chat_turns ORDER BY id DESC LIMIT 1"
+            )
+
     def recent_transcripts(self, limit: int) -> list[list[dict[str, Any]]]:
         with self._transaction() as conn:
             rows = conn.execute(
-                "SELECT transcript FROM chat_turns WHERE transcript IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,)
+                f"SELECT transcript FROM chat_turns WHERE transcript IS NOT NULL AND id > {LAST_RESET} "
+                "ORDER BY id DESC LIMIT ?",
+                (limit,),
             ).fetchall()
         return [json.loads(row["transcript"]) for row in reversed(rows)]
 
@@ -287,9 +306,10 @@ class Store:
         """
         with self._transaction() as conn:
             rows = conn.execute(
-                """
+                f"""
                 WITH last AS (
-                    SELECT created_at FROM chat_turns WHERE transcript IS NOT NULL ORDER BY id DESC LIMIT 1
+                    SELECT created_at FROM chat_turns
+                    WHERE transcript IS NOT NULL AND id > {LAST_RESET} ORDER BY id DESC LIMIT 1
                 )
                 SELECT c.entity, c.entity_id FROM changes c
                 JOIN last LEFT JOIN chat_turns t ON t.id = c.turn_id
@@ -305,25 +325,27 @@ class Store:
         return entries
 
     def get_turn(self, turn_id: int) -> dict[str, Any]:
-        turns = self.list_turns(limit=1, before=turn_id + 1)
-        if not turns or turns[0]["id"] != turn_id:
-            raise NotFound(f"chat turn {turn_id} not found")
-        return turns[0]
+        # Also finds a turn that was still running when the chat was reset.
+        with self._transaction() as conn:
+            row = conn.execute(f"{SELECT_TURNS} WHERE id = ?", (turn_id,)).fetchone()
+            if row is None:
+                raise NotFound(f"chat turn {turn_id} not found")
+            return self._to_turn(conn, row)
 
     def list_turns(self, limit: int, before: int | None = None) -> list[dict[str, Any]]:
+        """Return the newest turns of the current conversation, oldest first."""
         with self._transaction() as conn:
             rows = conn.execute(
-                "SELECT id, message, reply, error, created_at FROM chat_turns "
-                "WHERE ? IS NULL OR id < ? ORDER BY id DESC LIMIT ?",
+                f"{SELECT_TURNS} WHERE id > {LAST_RESET} AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
                 (before, before, limit),
             ).fetchall()
-            turns = [dict(row) for row in reversed(rows)]
-            for turn in turns:
-                changes = conn.execute(f"{SELECT_CHANGES} WHERE c.turn_id = ? ORDER BY c.id", (turn["id"],))
-                turn["changes"] = [_to_change(conn, row) for row in changes]
-        return turns
+            return [self._to_turn(conn, row) for row in reversed(rows)]
 
     # Helpers that run inside a transaction
+
+    def _to_turn(self, conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
+        changes = conn.execute(f"{SELECT_CHANGES} WHERE c.turn_id = ? ORDER BY c.id", (row["id"],))
+        return {**dict(row), "changes": [_to_change(conn, change) for change in changes]}
 
     def _get(self, conn: sqlite3.Connection, entity: str, entity_id: int) -> dict[str, Any]:
         entry = _find(conn, entity, entity_id)

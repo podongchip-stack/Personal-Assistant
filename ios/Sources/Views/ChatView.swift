@@ -13,7 +13,9 @@ struct ChatView: View {
 
     @State private var items: [Item] = []
     @State private var draft = ""
-    @State private var isSending = false
+    /// A message is being answered or the conversation is being reset.
+    @State private var isBusy = false
+    @State private var asksToReset = false
     @State private var errorMessage: String?
     @State private var savedCount = 0
     @State private var undoneCount = 0
@@ -21,11 +23,7 @@ struct ChatView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("대화")
-                .font(.title.bold())
-                .padding(.horizontal, 24)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
+            header
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if items.isEmpty, errorMessage == nil {
@@ -62,6 +60,34 @@ struct ChatView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: undoneCount)
     }
 
+    private var header: some View {
+        HStack {
+            Text("대화")
+                .font(.title.bold())
+            Spacer()
+            if !items.isEmpty {
+                Button("새 대화") { asksToReset = true }
+                    .font(.subheadline)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(isBusy ? .secondary : .primary)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                    .disabled(isBusy)
+                    .transition(.opacity)
+            }
+        }
+        .frame(minHeight: 44)
+        .padding(.horizontal, 24)
+        .padding(.top, 7)
+        .padding(.bottom, 3)
+        .confirmationDialog("새 대화를 시작할까요?", isPresented: $asksToReset, titleVisibility: .visible) {
+            Button("새 대화 시작", role: .destructive, action: reset)
+            Button("그만두기", role: .cancel) {}
+        } message: {
+            Text("지금까지의 대화는 다시 볼 수 없어요. 저장된 일정과 건강 기록은 그대로 남아요.")
+        }
+    }
+
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
             TextField("일정이나 몸 상태를 적어 주세요", text: $draft, axis: .vertical)
@@ -80,7 +106,7 @@ struct ChatView: View {
                     .frame(width: 58, height: 46)
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(isSending || trimmedDraft.isEmpty)
+            .disabled(isBusy || trimmedDraft.isEmpty)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 10)
@@ -129,9 +155,9 @@ struct ChatView: View {
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func send() {
-        guard let api = app.api, !isSending, !trimmedDraft.isEmpty else { return }
+        guard let api = app.api, !isBusy, !trimmedDraft.isEmpty else { return }
         let item = Item(id: UUID(), message: trimmedDraft)
-        isSending = true
+        isBusy = true
         withAnimation(Motion.unfold) {
             items.append(item)
             draft = ""
@@ -150,7 +176,24 @@ struct ChatView: View {
                 update(item.id) { $0.sendError = error.localizedDescription }
                 app.entriesChanged()
             }
-            isSending = false
+            isBusy = false
+        }
+    }
+
+    private func reset() {
+        guard let api = app.api, !isBusy else { return }
+        isBusy = true
+        Task {
+            do {
+                try await api.resetChat()
+                withAnimation(Motion.unfold) {
+                    items = []
+                    errorMessage = nil
+                }
+            } catch {
+                withAnimation(Motion.unfold) { errorMessage = error.localizedDescription }
+            }
+            isBusy = false
         }
     }
 
@@ -160,10 +203,10 @@ struct ChatView: View {
     }
 
     private func load() async {
-        guard let api = app.api, !isSending else { return }
+        guard let api = app.api, !isBusy else { return }
         do {
             let turns = try await api.chat()
-            guard !isSending else { return }
+            guard !isBusy else { return }
             let known = Dictionary(
                 items.compactMap { item in item.turn.map { ($0.id, item.id) } },
                 uniquingKeysWith: { first, _ in first }

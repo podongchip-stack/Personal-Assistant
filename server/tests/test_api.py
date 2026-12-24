@@ -135,7 +135,7 @@ def test_chat_saves_and_undoes(api, ollama, events):
     assert ollama.requests[1]["messages"][-1]["role"] == "tool"
 
     undone = api.post(f"/changes/{change['id']}/undo").json()
-    assert undone["undone_at"] and not undone["can_undo"]
+    assert undone["undone_at"] and not undone["can_undo"] and undone["current"] is None
     assert events() == []
     assert api.post(f"/changes/{change['id']}/undo").status_code == 409
     assert api.get("/chat").json()[0]["changes"] == [undone]
@@ -162,7 +162,9 @@ def test_undo_does_not_overwrite_a_later_user_edit(api, ollama, events):
     ollama.answers = [call("add_event", title="치과", date="2026-03-05"), say("저장했어요.")]
     [change] = api.post("/chat", json={"message": "치과"}).json()["changes"]
     api.patch(f"/events/{change['entity_id']}", json={"title": "안과"})
-    assert api.get("/chat").json()[0]["changes"][0]["can_undo"] is False
+    [change] = api.get("/chat").json()[0]["changes"]
+    assert change["can_undo"] is False
+    assert (change["after"]["title"], change["current"]["title"]) == ("치과", "안과")
     assert api.post(f"/changes/{change['id']}/undo").status_code == 409
     assert events()[0]["title"] == "안과"
 

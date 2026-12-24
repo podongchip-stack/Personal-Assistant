@@ -25,6 +25,7 @@ Choose a short title yourself.
 Dates in the form YYYY-MM-DD in a user message were filled in by the app and are correct.
 - Only if the user gave no date for a schedule entry, or no value for a health entry, ask for it instead of guessing. \
 Health entries without a date are for today.
+- Log sleep on the day the user woke up: "어젯밤" and "간밤" mean today's date.
 - Before changing or deleting an entry, find its id with a list tool. If several entries could match, ask which one.
 - The user also changes entries in the app. A user message may end with a note listing them; \
 the note is more recent than anything said before it.

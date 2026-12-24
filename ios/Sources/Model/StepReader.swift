@@ -1,13 +1,6 @@
 import Foundation
 import HealthKit
 
-struct DailySteps: Identifiable {
-    let date: Date
-    let steps: Int
-
-    var id: Date { date }
-}
-
 enum StepReaderError: LocalizedError {
     case unavailable
 
@@ -29,21 +22,19 @@ struct StepReader {
     /// Returns the days that have data, oldest first.
     /// HealthKit does not say when the user denied access: the result is just empty.
     func recentDays(_ count: Int) async throws -> [DailySteps] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
-        let start = calendar.date(byAdding: .day, value: 1 - count, to: today)
+        let today = Day.today
         let query = HKStatisticsCollectionQueryDescriptor(
             predicate: .quantitySample(
                 type: stepType,
-                predicate: HKQuery.predicateForSamples(withStart: start, end: nil)
+                predicate: HKQuery.predicateForSamples(withStart: today.adding(days: 1 - count).start, end: nil)
             ),
             options: .cumulativeSum,
-            anchorDate: today,
+            anchorDate: today.start,
             intervalComponents: DateComponents(day: 1)
         )
         return try await query.result(for: store).statistics().compactMap { day in
             guard let sum = day.sumQuantity() else { return nil }
-            return DailySteps(date: day.startDate, steps: Int(sum.doubleValue(for: .count())))
+            return DailySteps(date: Day(day.startDate), steps: Int(sum.doubleValue(for: .count())))
         }
     }
 }

@@ -2,9 +2,13 @@ import SwiftUI
 
 @main
 struct PersonalAssistantApp: App {
+    @State private var app = AppModel()
+
     var body: some Scene {
         WindowGroup {
-            DeviceDataView()
+            RootView()
+                .environment(app)
+                .environment(\.locale, Locale(identifier: "ko_KR"))
         }
     }
 }

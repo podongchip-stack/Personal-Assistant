@@ -49,7 +49,7 @@ def test_several_health_entries_in_one_message(agent, today):
     assert summary(turn) == [("health_log", "create")] * 4
     logs = {c["after"]["kind"]: c["after"] for c in turn["changes"]}
     assert logs["weight"]["weight_kg"] == 72.4
-    assert logs["sleep"]["sleep_hours"] == 7.5
+    assert (logs["sleep"]["sleep_hours"], logs["sleep"]["date"]) == (7.5, today.isoformat())
     assert (logs["exercise"]["distance_km"], logs["exercise"]["duration_min"]) == (5, 30)
     assert "김치찌개" in logs["meal"]["note"]
     assert logs["meal"]["date"] == today.isoformat()
@@ -132,6 +132,13 @@ def test_condition_and_all_day_event(agent, today):
     assert summary(turn) == [("event", "create")]
     after = turn["changes"][0]["after"]
     assert (after["date"], after["time"]) == ((today + dt.timedelta(days=2)).isoformat(), None)
+
+
+@pytest.mark.parametrize("message, days_ago", [("어젯밤에 6시간 잤어", 0), ("어제 7시간 반 잤어", 1)])
+def test_sleep_is_logged_on_the_day_of_waking(agent, today, message, days_ago):
+    turn = agent.reply(message)
+    assert summary(turn) == [("health_log", "create")]
+    assert turn["changes"][0]["after"]["date"] == (today - dt.timedelta(days=days_ago)).isoformat()
 
 
 def test_asks_when_information_is_missing(agent):

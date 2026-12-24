@@ -104,8 +104,14 @@ def _check_range(start: dt.date, end: dt.date) -> None:
         raise InvalidInput("end is before start")
 
 
-def _to_change(row: sqlite3.Row) -> dict[str, Any]:
+def _find(conn: sqlite3.Connection, entity: str, entity_id: int) -> dict[str, Any] | None:
+    row = conn.execute(f"SELECT * FROM {TABLES[entity]} WHERE id = ?", (entity_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def _to_change(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     change = dict(row)
+    change["current"] = _find(conn, change["entity"], change["entity_id"])
     turn_id = change.pop("turn_id")
     change["source"] = "app" if turn_id is None else "agent"
     change["can_undo"] = bool(change["can_undo"])
@@ -293,8 +299,9 @@ class Store:
             ).fetchall()
             entries = []
             for entity, entity_id in rows:
-                row = conn.execute(f"SELECT * FROM {TABLES[entity]} WHERE id = ?", (entity_id,)).fetchone()
-                entries.append({"entity": entity, "id": entity_id, "now": dict(row) if row else "deleted"})
+                entries.append(
+                    {"entity": entity, "id": entity_id, "now": _find(conn, entity, entity_id) or "deleted"}
+                )
         return entries
 
     def get_turn(self, turn_id: int) -> dict[str, Any]:
@@ -313,16 +320,16 @@ class Store:
             turns = [dict(row) for row in reversed(rows)]
             for turn in turns:
                 changes = conn.execute(f"{SELECT_CHANGES} WHERE c.turn_id = ? ORDER BY c.id", (turn["id"],))
-                turn["changes"] = [_to_change(row) for row in changes]
+                turn["changes"] = [_to_change(conn, row) for row in changes]
         return turns
 
     # Helpers that run inside a transaction
 
     def _get(self, conn: sqlite3.Connection, entity: str, entity_id: int) -> dict[str, Any]:
-        row = conn.execute(f"SELECT * FROM {TABLES[entity]} WHERE id = ?", (entity_id,)).fetchone()
-        if row is None:
+        entry = _find(conn, entity, entity_id)
+        if entry is None:
             raise NotFound(f"{entity} {entity_id} not found")
-        return dict(row)
+        return entry
 
     def _insert(self, conn: sqlite3.Connection, entity: str, row: dict[str, Any]) -> int:
         columns = ", ".join(row)
@@ -364,4 +371,4 @@ class Store:
         row = conn.execute(f"{SELECT_CHANGES} WHERE c.id = ?", (change_id,)).fetchone()
         if row is None:
             raise NotFound(f"change {change_id} not found")
-        return _to_change(row)
+        return _to_change(conn, row)

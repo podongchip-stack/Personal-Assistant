@@ -99,6 +99,7 @@ class Change(BaseModel):
     source: Literal["app", "agent"]
     before: dict[str, Any] | None
     after: dict[str, Any] | None
+    current: dict[str, Any] | None
     created_at: str
     undone_at: str | None
     can_undo: bool

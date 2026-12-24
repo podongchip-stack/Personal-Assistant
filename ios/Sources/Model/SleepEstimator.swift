@@ -1,14 +1,12 @@
 import CoreMotion
 import Foundation
 
-struct SleepEstimate: Identifiable {
-    /// Start of the day the user woke up on.
-    let day: Date
+struct SleepEstimate {
     let start: Date
     let end: Date
 
-    var id: Date { day }
-    var duration: TimeInterval { end.timeIntervalSince(start) }
+    /// Rounded to five minutes, because the estimate is not more exact than that.
+    var hours: Double { (end.timeIntervalSince(start) / 300).rounded() * 300 / 3600 }
 }
 
 enum SleepEstimatorError: LocalizedError {
@@ -36,18 +34,20 @@ struct SleepEstimator {
 
     private let manager = CMMotionActivityManager()
 
-    /// Returns the nights that have an estimate, oldest first. iOS keeps at most seven days.
-    func recentNights(_ count: Int) async throws -> [SleepEstimate] {
+    /// Returns the sleep before the user woke up on `day`, or nil if there is no long still time.
+    func estimate(for day: Day) async throws -> SleepEstimate? {
         guard CMMotionActivityManager.isActivityAvailable() else { throw SleepEstimatorError.unavailable }
-        let calendar = Calendar.current
-        let now = Date.now
-        let today = calendar.startOfDay(for: now)
-        let days = (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
-        guard let firstDay = days.first else { return [] }
-
-        let changes = try await motionChanges(from: firstDay.addingTimeInterval(Self.nightStart), to: now)
-        let stillPeriods = Self.stillPeriods(changes, until: now)
-        return days.compactMap { Self.estimate(for: $0, from: stillPeriods) }
+        let night = DateInterval(
+            start: day.start.addingTimeInterval(Self.nightStart),
+            end: day.start.addingTimeInterval(Self.nightEnd)
+        )
+        let end = min(night.end, .now)
+        let changes = try await motionChanges(from: night.start, to: end)
+        let longest = Self.stillPeriods(changes, until: end)
+            .compactMap { $0.intersection(with: night) }
+            .max { $0.duration < $1.duration }
+        guard let longest, longest.duration >= Self.shortestSleep else { return nil }
+        return SleepEstimate(start: longest.start, end: longest.end)
     }
 
     private func motionChanges(from start: Date, to end: Date) async throws -> [MotionChange] {
@@ -78,14 +78,5 @@ struct SleepEstimator {
             }
         }
         return periods
-    }
-
-    private static func estimate(for day: Date, from stillPeriods: [DateInterval]) -> SleepEstimate? {
-        let night = DateInterval(start: day.addingTimeInterval(nightStart), end: day.addingTimeInterval(nightEnd))
-        let longest = stillPeriods
-            .compactMap { $0.intersection(with: night) }
-            .max { $0.duration < $1.duration }
-        guard let longest, longest.duration >= shortestSleep else { return nil }
-        return SleepEstimate(day: day, start: longest.start, end: longest.end)
     }
 }

@@ -2,7 +2,7 @@
 
 A self-hosted agent for managing a personal schedule and health log, and for analyzing that data. It runs on a local Qwen 3.5 9B model, so personal data stays on your own machine.
 
-> **Status:** the server works. The iOS app so far only shows step counts and a sleep estimate from the iPhone.
+> **Status:** the server works. The iOS app is new and has not been tested much yet.
 
 ## Planned features
 
@@ -61,3 +61,6 @@ Requirements: a Mac with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/Xc
 
 2. Run `xcodegen` in `ios/`, then open `PersonalAssistant.xcodeproj`.
 3. Select your iPhone and run the app. Allow it to read steps and motion data when asked.
+4. Enter the address of your server. iOS requires HTTPS, which `tailscale serve --bg 8000` provides inside your tailnet.
+
+Step counts are copied from the Health app when the app opens. Sleep is only suggested, from the time the iPhone lay still at night, and saved when you confirm it.

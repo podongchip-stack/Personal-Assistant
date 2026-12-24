@@ -15,6 +15,8 @@ final class SpeechInput {
     }
 
     private(set) var isListening = false
+    /// Also true while the last words are still being recognized after the microphone stopped.
+    private(set) var isActive = false
     private(set) var problem: String?
 
     /// Identifies the current recording, so that late results of an earlier one are ignored.
@@ -35,6 +37,7 @@ final class SpeechInput {
         problem = nil
         let session = UUID()
         self.session = session
+        isActive = true
         let isAllowed = await Self.requestAccess()
         guard self.session == session else { return }
         guard isAllowed else {
@@ -84,6 +87,7 @@ final class SpeechInput {
     /// Stops the microphone and ignores anything that has not arrived yet.
     func cancel() {
         session = nil
+        isActive = false
         stopAudio()
         task?.cancel()
         task = nil

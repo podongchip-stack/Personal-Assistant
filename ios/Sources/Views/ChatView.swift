@@ -14,6 +14,8 @@ struct ChatView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var items: [Item] = []
+    /// The item whose reply has just arrived.
+    @State private var talkingItem: UUID?
     @State private var draft = ""
     @State private var speech = SpeechInput()
     /// A message is being answered or the conversation is being reset.
@@ -30,8 +32,10 @@ struct ChatView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if items.isEmpty, errorMessage == nil {
-                        Text("“내일 오후 3시에 치과 예약 있어”처럼 적으면 일정이나 건강 기록으로 저장해요.")
-                            .foregroundStyle(.secondary)
+                        says(.idle) {
+                            Text("“내일 오후 3시에 치과 예약 있어”처럼 적으면 일정이나 건강 기록으로 저장해요.")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     ForEach(items) { item in
                         turn(item)
@@ -60,6 +64,13 @@ struct ChatView: View {
             withAnimation(Motion.slide) { app.isTyping = isFocused }
             // Words that arrive later would overwrite what is being typed.
             if isFocused { speech.cancel() }
+        }
+        .onChange(of: speech.isActive) {
+            // After speaking, the keyboard opens so that the text can be corrected and sent.
+            guard !speech.isActive, speech.problem == nil, !trimmedDraft.isEmpty,
+                  scenePhase == .active, app.tab == .chat
+            else { return }
+            isFocused = true
         }
         .onChange(of: scenePhase) {
             if scenePhase == .background { speech.stop() }
@@ -100,41 +111,31 @@ struct ChatView: View {
         }
     }
 
+    /// One field with the microphone inside. The return key of the keyboard sends.
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField(speech.isListening ? "듣고 있어요" : "일정이나 몸 상태", text: $draft, axis: .vertical)
+        HStack(alignment: .bottom, spacing: 0) {
+            TextField(speech.isListening ? "듣고 있어요" : "일정이나 몸 상태를 적어 주세요", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($isFocused)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .frame(minHeight: 46)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(Color.secondary, lineWidth: 1)
-                }
+                .submitLabel(.send)
+                .onChange(of: draft, sendOnReturn)
+                .padding(.leading, 18)
+                .padding(.vertical, 12)
             Button(action: toggleSpeech) {
-                Image(systemName: speech.isListening ? "stop.fill" : "mic")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(speech.isListening ? Color.sunday : Color.primary)
-                    .frame(width: 46, height: 46)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10)
-                            .strokeBorder(speech.isListening ? Color.sunday : Color.secondary, lineWidth: 1)
-                    }
+                Image(systemName: speech.isListening ? "stop.fill" : "mic.fill")
+                    .font(.system(size: 17))
+                    .foregroundStyle(speech.isListening ? Color.sunday : Color.secondary)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 48, height: 46)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .disabled(isBusy)
             .accessibilityLabel(speech.isListening ? "말하기 끝내기" : "말로 입력")
-            Button(action: send) {
-                Text("보내기")
-                    .font(.subheadline)
-                    .frame(width: 58, height: 46)
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(isBusy || trimmedDraft.isEmpty)
         }
-        .padding(.horizontal, 24)
+        .frame(minHeight: 46)
+        .background(Color.bubble, in: .rect(cornerRadius: 23))
+        .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
 
@@ -143,39 +144,63 @@ struct ChatView: View {
             Text(item.message)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .background(Color.bubble, in: .rect(cornerRadius: 10))
+                .background(Color.bubble, in: .rect(cornerRadius: 20))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 48)
-            if let turn = item.turn {
-                if let reply = turn.reply {
-                    MarkdownText(reply)
-                        .transition(Motion.fold)
-                } else {
-                    Text("답을 만들지 못했어요. 아래에 저장된 기록이 있으면 그대로 남아 있어요.")
-                        .foregroundStyle(.secondary)
-                }
-                if !turn.changes.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(turn.changes) { change in
-                            ChangeRow(change: change, edit: edit, cancel: { cancel(change) })
-                        }
+            says(mood(of: item)) { answer(item) }
+            if let turn = item.turn, !turn.changes.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(turn.changes) { change in
+                        ChangeRow(change: change, edit: edit, cancel: { cancel(change) })
                     }
-                    .transition(Motion.fold)
                 }
-            } else if let sendError = item.sendError {
-                Text(sendError)
-                    .foregroundStyle(Color.sunday)
-            } else {
-                Text("적는 중")
-                    .foregroundStyle(.secondary)
-                    .phaseAnimator([1.0, 0.35]) { text, opacity in
-                        text.opacity(opacity)
-                    } animation: { _ in
-                        .easeInOut(duration: 0.7)
-                    }
+                .transition(Motion.fold)
             }
         }
         .clipped()
+    }
+
+    @ViewBuilder
+    private func answer(_ item: Item) -> some View {
+        if let turn = item.turn {
+            if let reply = turn.reply {
+                MarkdownText(reply)
+                    .transition(.opacity)
+            } else {
+                Text("답을 만들지 못했어요. 아래에 저장된 기록이 있으면 그대로 남아 있어요.")
+                    .foregroundStyle(.secondary)
+            }
+        } else if let sendError = item.sendError {
+            Text(sendError)
+                .foregroundStyle(Color.sunday)
+        } else {
+            Text("생각하는 중")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Haru with its words to the right.
+    private func says(_ mood: ChatHaru.Mood, @ViewBuilder words: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            ChatHaru(mood: mood)
+            words()
+                .padding(.top, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func mood(of item: Item) -> ChatHaru.Mood {
+        if item.turn == nil, item.sendError == nil { return .thinking }
+        return item.id == talkingItem ? .talking : .idle
+    }
+
+    /// Moves Haru's mouth for about as long as it takes to read the reply, but not for long.
+    private func talk(_ id: UUID, for reply: String) {
+        talkingItem = id
+        Task {
+            try? await Task.sleep(for: .seconds(min(max(Double(reply.count) * 0.05, 1), 4)))
+            if talkingItem == id { talkingItem = nil }
+        }
     }
 
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -194,6 +219,16 @@ struct ChatView: View {
         }
     }
 
+    /// A field with several lines takes the return key as a new line, so a typed one is removed and sends instead.
+    /// Pasted text keeps its lines.
+    private func sendOnReturn(old: String, new: String) {
+        guard isFocused, new.count == old.count + 1 else { return }
+        let position = zip(old, new).prefix { $0 == $1 }.count
+        guard new[new.index(new.startIndex, offsetBy: position)].isNewline else { return }
+        draft = old
+        send()
+    }
+
     private func send() {
         guard let api = app.api, !isBusy, !trimmedDraft.isEmpty else { return }
         speech.cancel()
@@ -208,6 +243,7 @@ struct ChatView: View {
             do {
                 let turn = try await api.send(item.message)
                 update(item.id) { $0.turn = turn }
+                if let reply = turn.reply { talk(item.id, for: reply) }
                 if !turn.changes.isEmpty {
                     savedCount += 1
                     app.entriesChanged()

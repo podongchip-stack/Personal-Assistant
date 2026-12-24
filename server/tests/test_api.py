@@ -112,6 +112,53 @@ def test_health_summary(api):
     assert api.get("/health-logs/summary", params=reversed_range).status_code == 422
 
 
+WORKOUT_URL = "/workouts/6f0c1c52-3a6b-4a55-9d53-0c5f3f6f5f01"
+WORKOUT = {
+    "date": "2026-03-05",
+    "note": "달리기",
+    "duration_min": 30.5,
+    "distance_km": 5.02,
+    "calories_kcal": 387,
+    "route": [[[37.5, 127.0], [37.501, 127.001]], [[37.51, 127.01]]],
+}
+
+
+def test_workout_is_saved_once_with_its_route(api):
+    for _ in range(2):  # The iPhone sends it again if the answer was lost.
+        assert api.put(WORKOUT_URL, json=WORKOUT).status_code == 204
+    [log] = api.get("/health-logs", params=MARCH).json()
+    assert (log["kind"], log["note"], log["distance_km"], log["calories_kcal"]) == ("exercise", "달리기", 5.02, 387)
+    assert "route" not in log
+    assert api.get(f"/health-logs/{log['id']}/route").json() == WORKOUT["route"]
+    summary = api.get("/health-logs/summary", params={"kind": "exercise", **MARCH}).json()
+    assert summary["metrics"]["calories_kcal"]["sum"] == 387
+
+    api.delete(f"/health-logs/{log['id']}")
+    assert api.get(f"/health-logs/{log['id']}/route").status_code == 404
+    api.put(WORKOUT_URL, json=WORKOUT)
+    assert api.get("/health-logs", params=MARCH).json() == []
+
+
+def test_exercise_without_a_measurement_has_an_empty_route(api):
+    log = api.post("/health-logs", json={"kind": "exercise", "date": "2026-03-05", "note": "수영"}).json()
+    assert api.get(f"/health-logs/{log['id']}/route").json() == []
+
+
+@pytest.mark.parametrize("change", [{"duration_min": 0}, {"calories_kcal": -1}, {"route": [[[91, 0]]]}, {"note": ""}])
+def test_invalid_workout_is_rejected(api, change):
+    assert api.put(WORKOUT_URL, json=WORKOUT | change).status_code == 422
+    assert api.get("/health-logs", params=MARCH).json() == []
+
+
+def test_route_is_not_sent_to_the_model(api, ollama):
+    ollama.answers = [say("네"), call("list_health_logs", **MARCH), say("달리기를 했어요.")]
+    api.post("/chat", json={"message": "안녕"})
+    api.put(WORKOUT_URL, json=WORKOUT)
+    api.post("/chat", json={"message": "운동 보여줘"})
+    sent = json.dumps(ollama.requests[-1], ensure_ascii=False)
+    assert "387" in sent and "127.0" not in sent
+
+
 def test_steps_are_replaced_per_day_and_summarized(api):
     api.put("/steps", json=[{"date": "2026-03-01", "steps": 4000}, {"date": "2026-03-02", "steps": 100}])
     assert api.put("/steps", json=[{"date": "2026-03-02", "steps": 8000}]).status_code == 204

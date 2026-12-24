@@ -21,6 +21,7 @@ struct RootView: View {
         .onChange(of: scenePhase, initial: true) {
             guard scenePhase == .active else { return }
             Task { await app.syncSteps() }
+            Task { await app.sendWaitingWorkout() }
         }
     }
 

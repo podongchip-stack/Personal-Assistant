@@ -35,6 +35,7 @@ struct HealthView: View {
     @State private var weekData: WeekData?
     @State private var touchedDate: Date?
     @State private var errorMessage: String?
+    @State private var showsWorkout = false
 
     var body: some View {
         ScrollView {
@@ -50,7 +51,9 @@ struct HealthView: View {
                     .padding(.top, 14)
                 if let weekData {
                     sleepSection(weekData)
-                    exerciseSection(weekData)
+                }
+                exerciseSection(weekData)
+                if let weekData {
                     stepsSection(weekData)
                 }
                 Button("서버 연결 바꾸기", action: app.disconnect)
@@ -65,6 +68,7 @@ struct HealthView: View {
         }
         .refreshable { await app.syncSteps() }
         .task(id: LoadKey(month: month, revision: app.revision)) { await load() }
+        .fullScreenCover(isPresented: $showsWorkout) { WorkoutView() }
     }
 
     private var header: some View {
@@ -208,18 +212,35 @@ struct HealthView: View {
         }
     }
 
-    private func exerciseSection(_ week: WeekData) -> some View {
-        let totals: [String?] = [
-            "\(week.exercise.count)번",
-            week.exercise.metrics["distance_km"]?.sum.map { "\($0.short) km" },
-            week.exercise.metrics["duration_min"]?.sum.map { ($0 / 60).asHours },
-        ]
-        return section(
-            "이번 주 운동",
-            value: week.exercise.count == 0 ? nil : totals.compactMap { $0 }.joined(separator: ", ")
-        ) {
-            EmptyView()
+    /// Also shown before anything is loaded, so that a workout can start without a connection.
+    private func exerciseSection(_ week: WeekData?) -> some View {
+        section("이번 주 운동", value: week.map { exerciseTotals($0.exercise) } ?? "") {
+            Button {
+                showsWorkout = true
+            } label: {
+                Text(workoutButtonTitle)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 54)
+            }
+            .buttonStyle(PrimaryButtonStyle())
         }
+    }
+
+    private func exerciseTotals(_ exercise: HealthSummary) -> String? {
+        guard exercise.count > 0 else { return nil }
+        let totals: [String?] = [
+            "\(exercise.count)번",
+            exercise.metrics["distance_km"]?.sum.map { "\($0.short) km" },
+            exercise.metrics["duration_min"]?.sum.map { ($0 / 60).asHours },
+            exercise.metrics["calories_kcal"]?.sum.map { "약 \(Int($0.rounded())) kcal" },
+        ]
+        return totals.compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private var workoutButtonTitle: String {
+        guard let workout = app.workout.workout else { return "운동 시작" }
+        if workout.isFinished { return "저장하지 않은 운동 보기" }
+        return workout.resumedAt == nil ? "멈춘 운동 이어서 하기" : "운동 중, 화면 보기"
     }
 
     private func stepsSection(_ week: WeekData) -> some View {
@@ -247,6 +268,7 @@ struct HealthView: View {
                     .fontWeight(value == nil ? .regular : .semibold)
                     .foregroundStyle(value == nil ? .secondary : .primary)
                     .monospacedDigit()
+                    .multilineTextAlignment(.trailing)
             }
             .padding(.top, 4)
             content()

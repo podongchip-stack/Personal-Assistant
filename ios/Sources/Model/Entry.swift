@@ -35,6 +35,7 @@ struct HealthLog: Codable, Identifiable, Hashable {
     let sleepHours: Double?
     let durationMin: Double?
     let distanceKm: Double?
+    let caloriesKcal: Double?
     let note: String?
 
     /// The value as shown in a list, such as "72.4 kg" or "달리기 5 km, 30분"
@@ -44,6 +45,7 @@ struct HealthLog: Codable, Identifiable, Hashable {
             sleepHours?.asHours,
             distanceKm.map { "\($0.short) km" },
             durationMin.map { ($0 / 60).asHours },
+            caloriesKcal.map { "약 \(Int($0.rounded())) kcal" },
         ].compactMap { $0 }.joined(separator: ", ")
         switch kind {
         case .exercise: return [note, numbers.isEmpty ? nil : numbers].compactMap { $0 }.joined(separator: " ")

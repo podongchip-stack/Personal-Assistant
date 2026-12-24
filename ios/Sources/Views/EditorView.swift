@@ -16,6 +16,8 @@ struct EditorView: View {
     @State private var endTime: Date?
     @State private var duration = ""
     @State private var distance = ""
+    @State private var calories = ""
+    @State private var route: [[RoutePoint]] = []
     @State private var note = ""
 
     @State private var errorMessage: String?
@@ -56,6 +58,7 @@ struct EditorView: View {
                 }
                 _duration = State(initialValue: log.durationMin?.short ?? "")
                 _distance = State(initialValue: log.distanceKm?.short ?? "")
+                _calories = State(initialValue: log.caloriesKcal?.short ?? "")
                 if log.kind == .weight || log.kind == .sleep {
                     _note = State(initialValue: log.note ?? "")
                 }
@@ -83,6 +86,12 @@ struct EditorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     mainField
+                    if !route.isEmpty {
+                        RouteMap(route: route)
+                            .frame(height: 260)
+                            .padding(.top, 16)
+                            .transition(Motion.fold)
+                    }
                     fields
                     if editedEntry != nil {
                         Button("지우기") { asksToDelete = true }
@@ -121,6 +130,7 @@ struct EditorView: View {
         .onAppear {
             isMainFocused = editedEntry == nil
         }
+        .task { await loadRoute() }
     }
 
     private var header: some View {
@@ -206,6 +216,7 @@ struct EditorView: View {
             if kind == .exercise {
                 numberRow("시간", unit: "분", text: $duration)
                 numberRow("거리", unit: "km", text: $distance)
+                numberRow("칼로리", unit: "kcal", text: $calories)
             }
             if kind == .event || isNumber {
                 row("메모") {
@@ -284,6 +295,17 @@ struct EditorView: View {
 
     private var nextHour: Date {
         Day.calendar.dateInterval(of: .hour, for: .now)?.end ?? .now
+    }
+
+    private func loadRoute() async {
+        guard let api = app.api, case .health(let log) = editedEntry, log.kind == .exercise else { return }
+        do {
+            let loaded = try await api.route(of: log)
+            withAnimation(Motion.unfold) { route = loaded }
+        } catch {
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.unfold) { errorMessage = error.localizedDescription }
+        }
     }
 
     // MARK: Saving
@@ -366,7 +388,8 @@ struct EditorView: View {
             body.note = main
             body.durationMin = try filled(duration).map { try number($0, name: "운동 시간") }
             body.distanceKm = try filled(distance).map { try number($0, name: "거리") }
-            if body.note == nil, body.durationMin == nil, body.distanceKm == nil {
+            body.caloriesKcal = try filled(calories).map { try number($0, name: "소모 열량") }
+            if body.note == nil, body.durationMin == nil, body.distanceKm == nil, body.caloriesKcal == nil {
                 throw InputError(errorDescription: "어떤 운동인지 적어 주세요.")
             }
         case .event, .meal, .condition:

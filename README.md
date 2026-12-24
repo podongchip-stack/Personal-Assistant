@@ -9,6 +9,7 @@ A self-hosted agent for managing a personal schedule and health log, and for ana
 - Record schedule and health entries directly in the iOS app.
 - Record entries by chatting: the agent calls tools to save them.
 - See every entry the agent saves in the chat, and edit or undo it.
+- Measure walks and runs with GPS: distance, time, pace, route and estimated calories.
 - Ask questions about your data. The server computes the numbers and the model interprets them.
 
 ## Architecture
@@ -64,3 +65,5 @@ Requirements: a Mac with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/Xc
 4. On the PC, run `tailscale serve --bg --http=80 8000` to share the server inside your tailnet. Enter the PC's full Tailscale name (ending in `.ts.net`) in the app. Plain HTTP is allowed only for these names, because Tailscale already encrypts the traffic.
 
 Step counts are copied from the Health app when the app opens. Sleep is only suggested, from the time the iPhone lay still at night, and saved when you confirm it.
+
+Walks and runs are measured with GPS after you start them in the Health tab, also while the screen is off. Calories are a rough estimate from distance, time and body weight (ACSM equations for level ground). Routes are stored only in the server's database and are never sent to the model. A deleted workout's route stays in the database so that the deletion can be undone. Showing a map loads tiles for that area from Apple Maps.

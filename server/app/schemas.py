@@ -14,7 +14,7 @@ EntityName = Literal["event", "health_log"]
 HEALTH_FIELDS: dict[str, set[str]] = {
     "weight": {"weight_kg"},
     "sleep": {"sleep_hours"},
-    "exercise": {"duration_min", "distance_km"},
+    "exercise": {"duration_min", "distance_km", "calories_kcal"},
     "meal": set(),
     "condition": set(),
 }
@@ -59,6 +59,9 @@ class HealthLogPatch(Input):
     sleep_hours: float | None = Field(None, gt=0, le=24, description="Only for kind=sleep")
     duration_min: float | None = Field(None, gt=0, le=1440, description="Only for kind=exercise")
     distance_km: float | None = Field(None, gt=0, le=1000, description="Only for kind=exercise")
+    calories_kcal: float | None = Field(
+        None, gt=0, le=20_000, description="Calories burned, only for kind=exercise and only if the user states them"
+    )
     note: Note | None = Field(
         None, description="Exercise type, food eaten or how the user felt. Required for meal and condition"
     )
@@ -84,6 +87,23 @@ class HealthLogIn(HealthLogPatch):
 
 class HealthLog(HealthLogIn):
     id: int
+
+
+# Latitude and longitude
+Coordinate = tuple[Annotated[float, Field(ge=-90, le=90)], Annotated[float, Field(ge=-180, le=180)]]
+# One list of points for each stretch between pauses
+Route = list[list[Coordinate]]
+
+
+class WorkoutIn(Input):
+    """A walk or run measured by the iPhone."""
+
+    date: dt.date
+    note: Note
+    duration_min: float
+    distance_km: float | None = None
+    calories_kcal: float | None = None
+    route: Route
 
 
 class DailySteps(Input):

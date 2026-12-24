@@ -36,6 +36,7 @@ final class AppModel {
     var tab = AppTab.today
     var editor: EditorRequest?
     var isTyping = false
+    let workout = WorkoutTracker()
     private(set) var api: APIClient?
     /// Increases when entries change, so that every screen loads them again.
     private(set) var revision = 0
@@ -65,6 +66,12 @@ final class AppModel {
 
     func entriesChanged() {
         revision += 1
+    }
+
+    /// Sends a workout that could not be saved earlier.
+    func sendWaitingWorkout() async {
+        guard let api, await workout.sendIfConfirmed(to: api) else { return }
+        entriesChanged()
     }
 
     /// Copies the last days of step counts from the Health app to the server, then loads every screen again.

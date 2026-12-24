@@ -4,10 +4,12 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
+from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from app.agent import Agent, AgentError
 from app.config import Settings
@@ -23,9 +25,11 @@ from app.schemas import (
     HealthLog,
     HealthLogIn,
     HealthLogPatch,
+    Route,
     SummaryKind,
+    WorkoutIn,
 )
-from app.store import Conflict, InvalidInput, NotFound, Store
+from app.store import Conflict, InvalidInput, NotFound, Store, describe_errors
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -100,6 +104,18 @@ def create_app(settings: Settings, client: httpx.Client | None = None) -> FastAP
     @app.delete("/health-logs/{log_id}", status_code=204)
     def delete_health_log(log_id: int) -> None:
         store.delete("health_log", log_id)
+
+    @app.get("/health-logs/{log_id}/route")
+    def get_route(log_id: int) -> Route:
+        return store.get_route(log_id)
+
+    @app.put("/workouts/{workout_id}", status_code=204)
+    def save_workout(workout_id: UUID, data: WorkoutIn) -> None:
+        try:
+            log = HealthLogIn(kind="exercise", **data.model_dump(exclude={"route"}))
+        except ValidationError as error:
+            raise InvalidInput(describe_errors(error)) from error
+        store.save_workout(str(workout_id), log, data.route)
 
     @app.get("/steps", response_model=list[DailySteps])
     def list_steps(start: dt.date, end: dt.date) -> list[dict[str, Any]]:

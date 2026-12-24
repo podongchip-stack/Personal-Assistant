@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Keeps measuring a workout while the screen is off. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<!-- Tailscale already encrypts traffic between devices, so its addresses may use plain HTTP. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

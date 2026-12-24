@@ -48,10 +48,11 @@ struct HealthLogBody: Encodable {
     var sleepHours: Double?
     var durationMin: Double?
     var distanceKm: Double?
+    var caloriesKcal: Double?
     var note: String?
 
     private enum CodingKeys: String, CodingKey {
-        case kind, date, weightKg, sleepHours, durationMin, distanceKm, note
+        case kind, date, weightKg, sleepHours, durationMin, distanceKm, caloriesKcal, note
     }
 
     func encode(to encoder: Encoder) throws {
@@ -62,7 +63,30 @@ struct HealthLogBody: Encodable {
         try container.encode(sleepHours, forKey: .sleepHours)
         try container.encode(durationMin, forKey: .durationMin)
         try container.encode(distanceKm, forKey: .distanceKm)
+        try container.encode(caloriesKcal, forKey: .caloriesKcal)
         try container.encode(note, forKey: .note)
+    }
+}
+
+/// A measured workout, rounded and kept within what the server accepts.
+private struct WorkoutBody: Encodable {
+    let date: Day
+    let note: String
+    let durationMin: Double
+    let distanceKm: Double?
+    let caloriesKcal: Double?
+    let route: [[RoutePoint]]
+
+    init(_ workout: Workout) {
+        // A finished workout is paused, so the time no longer depends on the date given here.
+        let end = Date.now
+        date = Day(workout.startedAt)
+        note = workout.activity.title
+        durationMin = min(max((workout.seconds(at: end) / 6).rounded() / 10, 0.1), 1440)
+        distanceKm = workout.meters >= 10 ? (workout.meters / 10).rounded() / 100 : nil
+        let calories = workout.calories(at: end).rounded()
+        caloriesKcal = calories > 0 ? min(calories, 20_000) : nil
+        route = workout.route.filter { !$0.isEmpty }
     }
 }
 
@@ -101,6 +125,16 @@ struct APIClient {
 
     func updateHealthLog(_ id: Int, _ body: HealthLogBody) async throws {
         try await perform("PATCH", "health-logs/\(id)", body: body)
+    }
+
+    /// Saves a workout under its own id, so sending it again does not add it twice.
+    func saveWorkout(_ workout: Workout) async throws {
+        try await perform("PUT", "workouts/\(workout.id.uuidString)", body: WorkoutBody(workout))
+    }
+
+    /// The route is empty if the entry was not measured with GPS.
+    func route(of log: HealthLog) async throws -> [[RoutePoint]] {
+        try await get("health-logs/\(log.id)/route", [:])
     }
 
     func delete(_ entry: Entry) async throws {

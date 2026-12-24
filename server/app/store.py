@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.schemas import HEALTH_FIELDS, DailySteps, EventIn, HealthLogIn
+from app.schemas import HEALTH_FIELDS, DailySteps, EventIn, HealthLogIn, Route
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -30,9 +30,18 @@ CREATE TABLE IF NOT EXISTS health_logs (
     sleep_hours REAL,
     duration_min REAL,
     distance_km REAL,
-    note TEXT
+    note TEXT,
+    calories_kcal REAL
 );
 CREATE INDEX IF NOT EXISTS health_logs_date ON health_logs (date);
+
+-- Routes are kept apart from health_logs so that they are never sent to the model.
+-- A route outlives its deleted entry, because undo restores the entry with the same id.
+CREATE TABLE IF NOT EXISTS workouts (
+    id TEXT PRIMARY KEY,
+    health_log_id INTEGER NOT NULL UNIQUE,
+    route TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS daily_steps (
     date TEXT PRIMARY KEY,
@@ -138,6 +147,9 @@ class Store:
             conn.execute("PRAGMA journal_mode = WAL")
         with self._transaction() as conn:
             conn.executescript(SCHEMA)
+            # Databases made before calories were recorded
+            if "calories_kcal" not in {row["name"] for row in conn.execute("PRAGMA table_info(health_logs)")}:
+                conn.execute("ALTER TABLE health_logs ADD COLUMN calories_kcal REAL")
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
@@ -224,6 +236,29 @@ class Store:
                 ).fetchone()
                 metrics[field] = dict(row)
         return {**params, **dict(total), "metrics": metrics}
+
+    # Workouts
+
+    def save_workout(self, workout_id: str, log: HealthLogIn, route: Route) -> None:
+        """Save a measured workout once, even if the iPhone sends it again."""
+        row = log.model_dump(mode="json")
+        with self._transaction() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("SELECT 1 FROM workouts WHERE id = ?", (workout_id,)).fetchone():
+                return
+            row["id"] = self._insert(conn, "health_log", row)
+            self._record(conn, None, "health_log", row["id"], "create", None, row)
+            conn.execute(
+                "INSERT INTO workouts (id, health_log_id, route) VALUES (?, ?, ?)",
+                (workout_id, row["id"], json.dumps(route)),
+            )
+
+    def get_route(self, log_id: int) -> Route:
+        """Return the route of a health entry, which is empty if it was not measured."""
+        with self._transaction() as conn:
+            self._get(conn, "health_log", log_id)
+            row = conn.execute("SELECT route FROM workouts WHERE health_log_id = ?", (log_id,)).fetchone()
+        return json.loads(row["route"]) if row else []
 
     # Steps
 

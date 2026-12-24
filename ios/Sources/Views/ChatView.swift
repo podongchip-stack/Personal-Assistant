@@ -122,7 +122,7 @@ struct ChatView: View {
                 .padding(.leading, 48)
             if let turn = item.turn {
                 if let reply = turn.reply {
-                    Text(reply)
+                    MarkdownText(reply)
                         .transition(Motion.fold)
                 } else {
                     Text("답을 만들지 못했어요. 아래에 저장된 기록이 있으면 그대로 남아 있어요.")

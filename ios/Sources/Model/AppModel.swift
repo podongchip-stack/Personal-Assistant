@@ -48,7 +48,7 @@ final class AppModel {
     /// Connects to the server and remembers it once it has answered.
     func connect(to address: String) async throws {
         let trimmed = address.trimmingCharacters(in: .whitespaces)
-        let text = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        let text = trimmed.contains("://") ? trimmed : "http://\(trimmed)"
         guard let url = URL(string: text), url.host() != nil else { throw APIError.unreachable }
         let client = APIClient(baseURL: url)
         try await client.checkStatus()

@@ -61,6 +61,6 @@ Requirements: a Mac with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/Xc
 
 2. Run `xcodegen` in `ios/`, then open `PersonalAssistant.xcodeproj`.
 3. Select your iPhone and run the app. Allow it to read steps and motion data when asked.
-4. Enter the address of your server. iOS requires HTTPS, which `tailscale serve --bg 8000` provides inside your tailnet.
+4. On the PC, run `tailscale serve --bg --http=80 8000` to share the server inside your tailnet. Enter the PC's full Tailscale name (ending in `.ts.net`) in the app. Plain HTTP is allowed only for these names, because Tailscale already encrypts the traffic.
 
 Step counts are copied from the Health app when the app opens. Sleep is only suggested, from the time the iPhone lay still at night, and saved when you confirm it.

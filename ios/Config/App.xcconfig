@@ -6,6 +6,8 @@ CURRENT_PROJECT_VERSION = 1
 CODE_SIGN_STYLE = Automatic
 CODE_SIGN_ENTITLEMENTS = Config/App.entitlements
 
+// Xcode adds the keys below to the ones in the file.
+INFOPLIST_FILE = Config/Info.plist
 GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_KEY_CFBundleDisplayName = 하루
 INFOPLIST_KEY_NSHealthShareUsageDescription = 하루 걸음 수를 보여주고 기록하는 데 사용합니다.

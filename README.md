@@ -8,6 +8,7 @@ A self-hosted agent for managing a personal schedule and health log, and for ana
 
 - Record schedule and health entries directly in the iOS app.
 - Record entries by chatting: the agent calls tools to save them.
+- Dictate chat messages. Speech is turned into text on the iPhone, and you check it before sending.
 - See every entry the agent saves in the chat, and edit or undo it.
 - Measure walks and runs with GPS: distance, time, pace, route and estimated calories.
 - Ask questions about your data. The server computes the numbers and the model interprets them.

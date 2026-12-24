@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct ChatView: View {
@@ -10,9 +11,11 @@ struct ChatView: View {
     }
 
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var items: [Item] = []
     @State private var draft = ""
+    @State private var speech = SpeechInput()
     /// A message is being answered or the conversation is being reset.
     @State private var isBusy = false
     @State private var asksToReset = false
@@ -42,8 +45,8 @@ struct ChatView: View {
             .defaultScrollAnchor(.bottom)
             .defaultScrollAnchor(.top, for: .alignment)
             .scrollDismissesKeyboard(.interactively)
-            if let errorMessage {
-                Text(errorMessage)
+            if let message = errorMessage ?? speech.problem {
+                Text(message)
                     .font(.subheadline)
                     .foregroundStyle(Color.sunday)
                     .padding(.horizontal, 24)
@@ -55,6 +58,15 @@ struct ChatView: View {
         .task(id: app.revision) { await load() }
         .onChange(of: isFocused) {
             withAnimation(Motion.slide) { app.isTyping = isFocused }
+            // Words that arrive later would overwrite what is being typed.
+            if isFocused { speech.cancel() }
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase == .background { speech.stop() }
+        }
+        .onDisappear { speech.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+            speech.stop()
         }
         .sensoryFeedback(.success, trigger: savedCount)
         .sensoryFeedback(.impact(weight: .light), trigger: undoneCount)
@@ -90,7 +102,7 @@ struct ChatView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField("일정이나 몸 상태를 적어 주세요", text: $draft, axis: .vertical)
+            TextField(speech.isListening ? "듣고 있어요" : "일정이나 몸 상태", text: $draft, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($isFocused)
                 .padding(.horizontal, 14)
@@ -100,6 +112,20 @@ struct ChatView: View {
                     RoundedRectangle(cornerRadius: 10)
                         .strokeBorder(Color.secondary, lineWidth: 1)
                 }
+            Button(action: toggleSpeech) {
+                Image(systemName: speech.isListening ? "stop.fill" : "mic")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(speech.isListening ? Color.sunday : Color.primary)
+                    .frame(width: 46, height: 46)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(speech.isListening ? Color.sunday : Color.secondary, lineWidth: 1)
+                    }
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .accessibilityLabel(speech.isListening ? "말하기 끝내기" : "말로 입력")
             Button(action: send) {
                 Text("보내기")
                     .font(.subheadline)
@@ -154,8 +180,23 @@ struct ChatView: View {
 
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// Speech is added after what is already in the field. The user checks it and sends it.
+    private func toggleSpeech() {
+        if speech.isListening {
+            speech.stop()
+            return
+        }
+        isFocused = false
+        errorMessage = nil
+        let start = trimmedDraft.isEmpty ? "" : trimmedDraft + " "
+        Task {
+            await speech.start { draft = start + $0 }
+        }
+    }
+
     private func send() {
         guard let api = app.api, !isBusy, !trimmedDraft.isEmpty else { return }
+        speech.cancel()
         let item = Item(id: UUID(), message: trimmedDraft)
         isBusy = true
         withAnimation(Motion.unfold) {

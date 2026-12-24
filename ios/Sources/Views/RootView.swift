@@ -4,6 +4,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var zoom
+    @State private var showsLaunch = true
 
     var body: some View {
         Group {
@@ -17,6 +18,14 @@ struct RootView: View {
         }
         .animation(Motion.unfold, value: app.api == nil)
         .background(Color.ground)
+        .overlay {
+            if showsLaunch {
+                LaunchView {
+                    withAnimation(Motion.unfold) { showsLaunch = false }
+                }
+                .transition(.opacity)
+            }
+        }
         .tint(Color.primary)
         .onChange(of: scenePhase, initial: true) {
             guard scenePhase == .active else { return }

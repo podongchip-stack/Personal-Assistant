@@ -24,7 +24,7 @@ struct LaunchView: View {
         .task {
             hasAppeared = true
             do {
-                try await Task.sleep(for: .seconds(reduceMotion ? 0.8 : 2.1))
+                try await Task.sleep(for: .seconds(reduceMotion ? 0.8 : 2.2))
                 finish()
             } catch {
                 // Skipped with a tap.
@@ -63,7 +63,7 @@ struct LaunchView: View {
             }
             KeyframeTrack(\.name) {
                 LinearKeyframe(0, duration: 0.7)
-                CubicKeyframe(1, duration: 0.5)
+                CubicKeyframe(1, duration: 0.8)
             }
         }
     }
@@ -73,10 +73,19 @@ struct LaunchView: View {
             Haru(pose: pose)
                 .offset(y: pose.y)
                 .opacity(pose.opacity)
-            Text("하루")
-                .font(.title.bold())
-                .offset(y: 8 * (1 - pose.name))
-                .opacity(pose.name)
+            Image("HaruName")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 118)
+                .foregroundStyle(Color.primary)
+                .mask {
+                    // Uncovers the name from left to right with a soft edge, as if a brush wrote it.
+                    LinearGradient(
+                        colors: [.black, .clear],
+                        startPoint: UnitPoint(x: pose.name * 1.2 - 0.2, y: 0.5),
+                        endPoint: UnitPoint(x: pose.name * 1.2, y: 0.5)
+                    )
+                }
         }
     }
 }

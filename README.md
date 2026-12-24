@@ -68,3 +68,5 @@ Requirements: a Mac with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/Xc
 Step counts are copied from the Health app when the app opens. Sleep is only suggested, from the time the iPhone lay still at night, and saved when you confirm it.
 
 Walks and runs are measured with GPS after you start them in the Health tab, also while the screen is off. Calories are a rough estimate from distance, time and body weight (ACSM equations for level ground). Routes are stored only in the server's database and are never sent to the model. A deleted workout's route stays in the database so that the deletion can be undone. Showing a map loads tiles for that area from Apple Maps.
+
+The lettering of the name on the launch screen is drawn from [Nanum Brush Script](https://fonts.google.com/specimen/Nanum+Brush+Script) (SIL Open Font License).

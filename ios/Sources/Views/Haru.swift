@@ -12,6 +12,7 @@ struct HaruPose {
     /// 1 is open and 0 is closed, which hides it.
     var mouth = 0.0
     var opacity = 1.0
+    /// How much of the name is written, from 0 to 1.
     var name = 1.0
 
     static let beforeHop = HaruPose(y: 90, height: 0.94, opacity: 0, name: 0)

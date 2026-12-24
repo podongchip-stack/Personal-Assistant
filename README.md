@@ -2,7 +2,7 @@
 
 A self-hosted agent for managing a personal schedule and health log, and for analyzing that data. It runs on a local Qwen 3.5 9B model, so personal data stays on your own machine.
 
-> **Status:** early setup. The server and the iOS app are not implemented yet.
+> **Status:** the server works. The iOS app is not implemented yet.
 
 ## Planned features
 
@@ -28,6 +28,22 @@ The server is reachable only through Tailscale and is never exposed directly to 
 | `ios/` | SwiftUI app |
 | `docs/` | Design notes |
 
-## Configuration
+## Running the server
 
-Copy `.env.example` to `.env` and adjust the values. `.env`, databases, logs, and model weights are ignored by git.
+Requirements: Python 3.12 and [Ollama](https://ollama.com) with about 11 GB of free GPU memory.
+
+1. Copy `.env.example` to `.env` and adjust the values. `.env`, databases, logs, and model weights are ignored by git.
+2. Start Ollama and download the model: `ollama pull qwen3.5:9b-q8_0`
+3. Install the packages: `pip install -r server/requirements.txt`
+4. Start the server from `server/`: `python -m app`
+
+The interactive API reference is at <http://127.0.0.1:8000/docs>.
+
+The API has no login of its own. Keep `SERVER_HOST` on loopback and share it only inside your tailnet.
+
+## Tests
+
+Run these from `server/`:
+
+- `pytest` runs the automated tests. They do not need Ollama.
+- `pytest -m live` checks Korean tool calling against the real model.

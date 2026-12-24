@@ -7,6 +7,8 @@ ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", descripti
 Title = Annotated[str, Field(min_length=1, max_length=200)]
 Note = Annotated[str, Field(min_length=1, max_length=2000)]
 HealthKind = Literal["weight", "sleep", "exercise", "meal", "condition"]
+# Step counts come from the Health app on the iPhone, so they can be summarized but not logged by hand.
+SummaryKind = HealthKind | Literal["steps"]
 EntityName = Literal["event", "health_log"]
 
 HEALTH_FIELDS: dict[str, set[str]] = {
@@ -82,6 +84,11 @@ class HealthLogIn(HealthLogPatch):
 
 class HealthLog(HealthLogIn):
     id: int
+
+
+class DailySteps(Input):
+    date: dt.date
+    steps: int = Field(ge=0, le=200_000)
 
 
 class Change(BaseModel):

@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.agent import Agent
-from app.schemas import EventIn, HealthLogIn
+from app.schemas import DailySteps, EventIn, HealthLogIn
 
 pytestmark = pytest.mark.live
 
@@ -152,6 +152,13 @@ def test_uses_server_statistics(agent, store, today):
     turn = agent.reply("이번 주 평균 수면 시간을 지난주랑 비교해줘")
     assert summary(turn) == []
     assert "7.5" in turn["reply"] and "6.25" in turn["reply"]
+
+
+def test_answers_about_steps(agent, store, today):
+    store.save_steps([DailySteps(date=today, steps=6421)])
+    turn = agent.reply("오늘 몇 걸음 걸었어?")
+    assert summary(turn) == []
+    assert "6421" in turn["reply"].replace(",", "")
 
 
 def test_reports_missing_data(agent):

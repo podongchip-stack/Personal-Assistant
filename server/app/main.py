@@ -15,6 +15,7 @@ from app.schemas import (
     Change,
     ChatIn,
     ChatTurn,
+    DailySteps,
     Event,
     EventIn,
     EventPatch,
@@ -22,6 +23,7 @@ from app.schemas import (
     HealthLog,
     HealthLogIn,
     HealthLogPatch,
+    SummaryKind,
 )
 from app.store import Conflict, InvalidInput, NotFound, Store
 
@@ -84,7 +86,7 @@ def create_app(settings: Settings, client: httpx.Client | None = None) -> FastAP
         return store.list_health_logs(start, end, kind)
 
     @app.get("/health-logs/summary")
-    def summarize_health(kind: HealthKind, start: dt.date, end: dt.date) -> dict[str, Any]:
+    def summarize_health(kind: SummaryKind, start: dt.date, end: dt.date) -> dict[str, Any]:
         return store.summarize_health(kind, start, end)
 
     @app.post("/health-logs", response_model=HealthLog, status_code=201)
@@ -98,6 +100,14 @@ def create_app(settings: Settings, client: httpx.Client | None = None) -> FastAP
     @app.delete("/health-logs/{log_id}", status_code=204)
     def delete_health_log(log_id: int) -> None:
         store.delete("health_log", log_id)
+
+    @app.get("/steps", response_model=list[DailySteps])
+    def list_steps(start: dt.date, end: dt.date) -> list[dict[str, Any]]:
+        return store.list_steps(start, end)
+
+    @app.put("/steps", status_code=204)
+    def save_steps(days: list[DailySteps]) -> None:
+        store.save_steps(days)
 
     @app.post("/changes/{change_id}/undo", response_model=Change)
     def undo_change(change_id: int) -> dict[str, Any]:

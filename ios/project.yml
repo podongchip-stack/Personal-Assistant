@@ -1,0 +1,12 @@
+name: PersonalAssistant
+options:
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  PersonalAssistant:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig

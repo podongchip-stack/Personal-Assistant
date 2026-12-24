@@ -2,7 +2,7 @@
 
 A self-hosted agent for managing a personal schedule and health log, and for analyzing that data. It runs on a local Qwen 3.5 9B model, so personal data stays on your own machine.
 
-> **Status:** the server works. The iOS app is not implemented yet.
+> **Status:** the server works. The iOS app so far only shows step counts and a sleep estimate from the iPhone.
 
 ## Planned features
 
@@ -47,3 +47,17 @@ Run these from `server/`:
 
 - `pytest` runs the automated tests. They do not need Ollama.
 - `pytest -m live` checks Korean tool calling against the real model.
+
+## Building the iOS app
+
+Requirements: a Mac with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen), and an iPhone with iOS 18 or later.
+
+1. Create `ios/Config/Signing.local.xcconfig`. Git ignores this file:
+
+   ```text
+   DEVELOPMENT_TEAM = <your team ID>
+   PRODUCT_BUNDLE_IDENTIFIER = <a unique ID, such as com.example.personal-assistant>
+   ```
+
+2. Run `xcodegen` in `ios/`, then open `PersonalAssistant.xcodeproj`.
+3. Select your iPhone and run the app. Allow it to read steps and motion data when asked.

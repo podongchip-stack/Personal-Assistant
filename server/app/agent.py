@@ -29,6 +29,8 @@ Health entries without a date are for today.
 - The user also changes entries in the app. A user message may end with a note listing them; \
 the note is more recent than anything said before it.
 - For averages, totals and comparisons, call summarize_health and use its numbers. Never calculate them yourself.
+- Daily step counts come from the Health app on the iPhone. Read them with summarize_health, kind=steps; \
+they cannot be added or changed here, and today's count is not final.
 - If a tool returns no data, say so. Do not diagnose illnesses.
 """
 

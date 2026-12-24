@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.schemas import HEALTH_FIELDS, EventIn, HealthLogIn
+from app.schemas import HEALTH_FIELDS, DailySteps, EventIn, HealthLogIn
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -33,6 +33,11 @@ CREATE TABLE IF NOT EXISTS health_logs (
     note TEXT
 );
 CREATE INDEX IF NOT EXISTS health_logs_date ON health_logs (date);
+
+CREATE TABLE IF NOT EXISTS daily_steps (
+    date TEXT PRIMARY KEY,
+    steps INTEGER NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS chat_turns (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -185,19 +190,43 @@ class Store:
 
     def summarize_health(self, kind: str, start: dt.date, end: dt.date) -> dict[str, Any]:
         _check_range(start, end)
-        params = (kind, start.isoformat(), end.isoformat())
-        where = "FROM health_logs WHERE kind = ? AND date BETWEEN ? AND ?"
+        params = {"kind": kind, "start": start.isoformat(), "end": end.isoformat()}
+        if kind == "steps":
+            fields = {"steps"}
+            where = "FROM daily_steps WHERE date BETWEEN :start AND :end"
+        else:
+            fields = HEALTH_FIELDS[kind]
+            where = "FROM health_logs WHERE kind = :kind AND date BETWEEN :start AND :end"
         with self._transaction() as conn:
             total = conn.execute(f"SELECT COUNT(*) AS count, COUNT(DISTINCT date) AS days {where}", params).fetchone()
             metrics = {}
-            for field in sorted(HEALTH_FIELDS[kind]):
+            for field in sorted(fields):
                 row = conn.execute(
                     f"SELECT COUNT({field}) AS count, ROUND(AVG({field}), 2) AS avg, MIN({field}) AS min, "
                     f"MAX({field}) AS max, ROUND(SUM({field}), 2) AS sum {where}",
                     params,
                 ).fetchone()
                 metrics[field] = dict(row)
-        return {"kind": kind, "start": params[1], "end": params[2], **dict(total), "metrics": metrics}
+        return {**params, **dict(total), "metrics": metrics}
+
+    # Steps
+
+    def save_steps(self, days: list[DailySteps]) -> None:
+        with self._transaction() as conn:
+            conn.executemany(
+                "INSERT INTO daily_steps (date, steps) VALUES (?, ?) "
+                "ON CONFLICT (date) DO UPDATE SET steps = excluded.steps",
+                [(day.date.isoformat(), day.steps) for day in days],
+            )
+
+    def list_steps(self, start: dt.date, end: dt.date) -> list[dict[str, Any]]:
+        _check_range(start, end)
+        with self._transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM daily_steps WHERE date BETWEEN ? AND ? ORDER BY date",
+                (start.isoformat(), end.isoformat()),
+            )
+            return [dict(row) for row in rows]
 
     # Changes
 

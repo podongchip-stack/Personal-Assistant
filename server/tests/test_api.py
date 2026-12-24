@@ -112,6 +112,19 @@ def test_health_summary(api):
     assert api.get("/health-logs/summary", params=reversed_range).status_code == 422
 
 
+def test_steps_are_replaced_per_day_and_summarized(api):
+    api.put("/steps", json=[{"date": "2026-03-01", "steps": 4000}, {"date": "2026-03-02", "steps": 100}])
+    assert api.put("/steps", json=[{"date": "2026-03-02", "steps": 8000}]).status_code == 204
+    assert api.get("/steps", params=MARCH).json() == [
+        {"date": "2026-03-01", "steps": 4000},
+        {"date": "2026-03-02", "steps": 8000},
+    ]
+    summary = api.get("/health-logs/summary", params={"kind": "steps", **MARCH}).json()
+    assert summary["metrics"]["steps"] == {"count": 2, "avg": 6000, "min": 4000, "max": 8000, "sum": 12000}
+    assert api.put("/steps", json=[{"date": "2026-03-03", "steps": -1}]).status_code == 422
+    assert api.post("/health-logs", json={"kind": "steps", "date": "2026-03-03", "note": "x"}).status_code == 422
+
+
 def test_chat_saves_and_undoes(api, ollama, events):
     ollama.answers = [call("add_event", title="치과", date="2026-03-05", time="15:00", note=None), say("저장했어요.")]
     turn = api.post("/chat", json={"message": "3월 5일 3시 치과"}).json()

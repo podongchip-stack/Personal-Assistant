@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import Field, ValidationError
 
-from app.schemas import EventIn, EventPatch, HealthKind, HealthLogIn, HealthLogPatch, Input
+from app.schemas import EventIn, EventPatch, HealthKind, HealthLogIn, HealthLogPatch, Input, SummaryKind
 from app.store import InvalidInput, NotFound, Store, describe_errors
 
 
@@ -31,7 +31,7 @@ class ListHealthLogs(DateRange):
 
 
 class SummarizeHealth(DateRange):
-    kind: HealthKind
+    kind: SummaryKind
     compare_start: dt.date | None = Field(None, description="First day of a second period to compare with")
     compare_end: dt.date | None = Field(None, description="Last day of the second period")
 
@@ -108,7 +108,7 @@ TOOLS = {
         lambda store, args, turn_id, limit: {"deleted": store.delete("health_log", args.id, turn_id)},
     ),
     "summarize_health": Tool(
-        "Compute count, average, min, max and sum of health entries in a period, "
+        "Compute count, average, min, max and sum of health entries or daily step counts in a period, "
         "optionally compared with a second period.",
         SummarizeHealth,
         _summarize,
